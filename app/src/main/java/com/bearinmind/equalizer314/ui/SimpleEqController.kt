@@ -145,6 +145,8 @@ class SimpleEqController(
                     if (count == activeBandCount) return@setOnClickListener
                     saveGains()
                     activeBandCount = count
+                    history.clear()
+                    historyIndex = -1
                     eqPrefs.saveSimpleEqBandCount(count)
                     configureParametricEq()
                     buildSliders()
@@ -946,12 +948,14 @@ class SimpleEqController(
     fun adoptLoadedEq() {
         eqPrefs.saveAdvancedEqBackup(eqPrefs.bandsToJson(state.parametricEq).toString())
         eqPrefs.saveSimpleEqGainsForBandCount(10, EqPreferencesManager.simpleGainsFor(state.parametricEq))
+        activeBandCount = 10
+        eqPrefs.saveSimpleEqBandCount(10)
         reloadFromPrefs()
     }
 
     fun saveGains() {
         val eq = state.parametricEq
-        val gains = FloatArray(FREQUENCIES.size) { i ->
+        val gains = FloatArray(activeFrequencies.size) { i ->
             eq.getBand(i)?.gain ?: 0f
         }
         eqPrefs.saveSimpleEqGainsForBandCount(activeBandCount, gains)
