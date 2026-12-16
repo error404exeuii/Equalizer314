@@ -20,11 +20,18 @@ class SimpleEqController(
     private val onEqChanged: () -> Unit
 ) {
     companion object {
+        /** Legacy 10-band layout, retained for existing profiles and defaults. */
         val FREQUENCIES = floatArrayOf(31f, 63f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
-        const val Q = 1.414 // ~2 octave bandwidth, standard for 10-band graphic EQ
+        val TWELVE_BAND_FREQUENCIES = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 3000f, 4000f, 6000f, 8000f, 16000f)
+        val THIRTY_ONE_BAND_FREQUENCIES = floatArrayOf(
+            20f, 25f, 31.5f, 40f, 50f, 63f, 80f, 100f, 125f, 160f,
+            200f, 250f, 315f, 400f, 500f, 630f, 800f, 1000f, 1250f, 1600f,
+            2000f, 2500f, 3150f, 4000f, 5000f, 6300f, 8000f, 10000f, 12500f, 16000f, 20000f
+        )
+        const val Q = 1.414 // Preserve the original simple-EQ filter bandwidth
     }
 
-    private var barsView: SimpleEqBarsView? = null
+    private var activeFrequencies = FREQUENCIES.copyOf()\n    private var activeBandCount = 10\n    private var barsView: SimpleEqBarsView? = null
     /** The bars view — MainActivity's viewport fit resizes it. */
     val bars: View? get() = barsView
     private var miniGraph: EqGraphView? = null
@@ -50,7 +57,7 @@ class SimpleEqController(
 
     private fun saveSnapshot() {
         val eq = state.parametricEq
-        val snap = FloatArray(FREQUENCIES.size) { i -> eq.getBand(i)?.gain ?: 0f }
+        val snap = FloatArray(activeFrequencies.size) { i -> eq.getBand(i)?.gain ?: 0f }
         // Skip repeats (e.g. every slider rebuild), else the next undo lands on an identical state and looks dead.
         if (historyIndex >= 0 && history[historyIndex].contentEquals(snap)) { updateUndoRedoState(); return }
         // Trim future states
@@ -63,8 +70,8 @@ class SimpleEqController(
     private fun restoreSnapshot(snap: FloatArray) {
         val eq = state.parametricEq
         for (i in snap.indices) {
-            if (i < FREQUENCIES.size) {
-                eq.updateBand(i, FREQUENCIES[i], snap[i], BiquadFilter.FilterType.BELL, Q)
+            if (i < activeFrequencies.size) {
+                eq.updateBand(i, activeFrequencies[i], snap[i], BiquadFilter.FilterType.BELL, Q)
             }
         }
         barsView?.setAllGains(snap)
@@ -85,19 +92,25 @@ class SimpleEqController(
     }
 
     fun configureParametricEq() {
+        activeBandCount = eqPrefs.getSimpleEqBandCount()
+        activeFrequencies = when (activeBandCount) {
+            12 -> TWELVE_BAND_FREQUENCIES
+            31 -> THIRTY_ONE_BAND_FREQUENCIES
+            else -> { activeBandCount = 10; FREQUENCIES }
+        }.copyOf()
         val eq = state.parametricEq
-        val savedGains = eqPrefs.getSimpleEqGains() ?: FloatArray(10) { 0f }
+        val savedGains = eqPrefs.getSimpleEqGainsForBandCount(activeBandCount) ?: FloatArray(activeFrequencies.size) { 0f }
 
         eq.clearBands()
-        for (i in FREQUENCIES.indices) {
+        for (i in activeFrequencies.indices) {
             val gain = if (i < savedGains.size) savedGains[i] else 0f
             eq.addBand(FREQUENCIES[i], gain, BiquadFilter.FilterType.BELL, Q)
         }
         eq.isEnabled = true
 
         state.bandSlots.clear()
-        for (i in 0 until 10) state.bandSlots.add(i)
-        state.displayToBandIndex = (0 until 10).toList()
+        for (i in activeFrequencies.indices) state.bandSlots.add(i)
+        state.displayToBandIndex = activeFrequencies.indices.toList()
         state.pushEqUpdate()
     }
 
@@ -169,10 +182,10 @@ class SimpleEqController(
                 (256 * density).toInt()  // total height for bars + labels
             )
             // Load gains from EQ
-            val gains = FloatArray(SimpleEqBarsView.BAND_COUNT) { i ->
+            val gains = FloatArray(activeFrequencies.size) { i ->
                 eq.getBand(i)?.gain?.coerceIn(-12f, 12f) ?: 0f
             }
-            setAllGains(gains)
+            setBandFrequencies(activeFrequencies)\n            setAllGains(gains)
 
             onGainChanged = { bandIndex, gain ->
                 val roundedGain = Math.round(gain * 10f) / 10f // snap to 0.1 dB
@@ -890,7 +903,7 @@ class SimpleEqController(
     /** A preset loaded outside Simple's picker replaced the EQ: it becomes the EQ the other modes return to, the bars show its 10-bar version (issue #126). */
     fun adoptLoadedEq() {
         eqPrefs.saveAdvancedEqBackup(eqPrefs.bandsToJson(state.parametricEq).toString())
-        eqPrefs.saveSimpleEqGains(EqPreferencesManager.simpleGainsFor(state.parametricEq))
+        eqPrefs.saveSimpleEqGainsForBandCount(10, EqPreferencesManager.simpleGainsFor(state.parametricEq))
         reloadFromPrefs()
     }
 
@@ -899,6 +912,6 @@ class SimpleEqController(
         val gains = FloatArray(FREQUENCIES.size) { i ->
             eq.getBand(i)?.gain ?: 0f
         }
-        eqPrefs.saveSimpleEqGains(gains)
+        eqPrefs.saveSimpleEqGainsForBandCount(activeBandCount, gains)
     }
 }
