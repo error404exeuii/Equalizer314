@@ -123,7 +123,37 @@ class SimpleEqController(
         val density = activity.resources.displayMetrics.density
         val eq = state.parametricEq
 
-        // No "Simple EQ Mode" header — the mode selector card already signals it.
+        // Compact band-count selector. Each layout has its own saved gains.
+        val modeRow = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            val p = (4 * density).toInt()
+            setPadding(p, p, p, p)
+        }
+        listOf(10, 12, 31).forEach { count ->
+            val modeButton = MaterialButton(activity, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+                text = "${count} BAND"
+                textSize = 10f
+                insetTop = 0; insetBottom = 0
+                minWidth = 0; minimumWidth = 0
+                layoutParams = LinearLayout.LayoutParams(0, (40 * density).toInt(), 1f).apply {
+                    marginEnd = (4 * density).toInt()
+                }
+                isEnabled = count != activeBandCount
+                alpha = if (count == activeBandCount) 1f else 0.75f
+                setOnClickListener {
+                    if (count == activeBandCount) return@setOnClickListener
+                    saveGains()
+                    activeBandCount = count
+                    eqPrefs.saveSimpleEqBandCount(count)
+                    configureParametricEq()
+                    buildSliders()
+                    onEqChanged()
+                }
+            }
+            modeRow.addView(modeButton)
+        }
+        container.addView(modeRow)
 
         // Mini EQ graph preview — same styling as the main card at half height (246dp → 123dp).
         val graphCard = com.google.android.material.card.MaterialCardView(activity).apply {
@@ -180,7 +210,7 @@ class SimpleEqController(
         // Custom bars view
         val bars = SimpleEqBarsView(activity).apply {
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
+                if (activeFrequencies.size > 12) (activeFrequencies.size * 36 * density).toInt() else LinearLayout.LayoutParams.MATCH_PARENT,
                 (256 * density).toInt()  // total height for bars + labels
             )
             // Load gains from EQ
@@ -205,7 +235,16 @@ class SimpleEqController(
             }
         }
         barsView = bars
-        bCard.addView(bars)
+        val barsScroll = android.widget.HorizontalScrollView(activity).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            isHorizontalScrollBarEnabled = activeFrequencies.size > 12
+            isFillViewport = activeFrequencies.size <= 12
+            addView(bars)
+        }
+        bCard.addView(barsScroll)
         barsCard = bCard
         container.addView(bCard)
 
@@ -272,7 +311,7 @@ class SimpleEqController(
             }
             setPadding((20 * density).toInt(), 0, (20 * density).toInt(), 0)
             setOnClickListener {
-                val zeros = FloatArray(FREQUENCIES.size) { 0f }
+                val zeros = FloatArray(activeFrequencies.size) { 0f }
                 restoreSnapshot(zeros)
                 saveSnapshot()
             }
