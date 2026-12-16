@@ -20,7 +20,8 @@ class SimpleEqBarsView @JvmOverloads constructor(
         const val MAX_DB = 12f
     }
 
-    private val gains = FloatArray(BAND_COUNT) { 0f }
+    private var frequencies = FREQUENCIES.copyOf()
+    private var gains = FloatArray(BAND_COUNT) { 0f }
 
     var onGainChanged: ((bandIndex: Int, gain: Float) -> Unit)? = null
     var onDragEnd: (() -> Unit)? = null
@@ -84,7 +85,7 @@ class SimpleEqBarsView @JvmOverloads constructor(
     private var touchDownGain = 0f
 
     // Pop-out animation: the active bar scales wider when being dragged
-    private val popScales = FloatArray(BAND_COUNT) { 1f }
+    private var popScales = FloatArray(BAND_COUNT) { 1f }
     private var popAnimator: android.animation.ValueAnimator? = null
     private val POP_SCALE = 1.1f // active bar is 10% bigger
 
@@ -103,27 +104,38 @@ class SimpleEqBarsView @JvmOverloads constructor(
         }
     }
 
+    /** Configure the visible bands. Existing values are retained by index where possible. */
+    fun setBandFrequencies(newFrequencies: FloatArray) {
+        if (newFrequencies.isEmpty()) return
+        val oldGains = gains
+        frequencies = newFrequencies.copyOf()
+        gains = FloatArray(frequencies.size) { i -> oldGains.getOrElse(i) { 0f }.coerceIn(MIN_DB, MAX_DB) }
+        popScales = FloatArray(frequencies.size) { 1f }
+        activeBand = -1
+        invalidate()
+    }
+
     fun setGain(index: Int, gain: Float) {
-        if (index in 0 until BAND_COUNT) {
+        if (index in gains.indices) {
             gains[index] = gain.coerceIn(MIN_DB, MAX_DB)
             invalidate()
         }
     }
 
-    fun getGain(index: Int): Float = if (index in 0 until BAND_COUNT) gains[index] else 0f
+    fun getGain(index: Int): Float = if (index in gains.indices) gains[index] else 0f
 
     fun setAllGains(newGains: FloatArray) {
-        for (i in 0 until minOf(newGains.size, BAND_COUNT)) {
+        for (i in 0 until minOf(newGains.size, gains.size)) {
             gains[i] = newGains[i].coerceIn(MIN_DB, MAX_DB)
         }
         invalidate()
     }
 
-    private fun getBarWidth(): Float = width * barWidthPct
-    private fun getBarGap(): Float = width * barGapPct
+    private fun getBarWidth(): Float = width * barWidthPct * BAND_COUNT / gains.size
+    private fun getBarGap(): Float = width * barGapPct * BAND_COUNT / gains.size
 
     private fun getTotalGroupWidth(): Float {
-        return BAND_COUNT * getBarWidth() + (BAND_COUNT - 1) * getBarGap()
+        return gains.size * getBarWidth() + (gains.size - 1) * getBarGap()
     }
 
     private fun getGroupStartX(): Float {
@@ -151,7 +163,7 @@ class SimpleEqBarsView @JvmOverloads constructor(
 
     private fun bandAtX(x: Float): Int {
         val slotW = getBarWidth() + getBarGap()
-        for (i in 0 until BAND_COUNT) {
+        for (i in gains.indices) {
             val cx = getBandCenter(i)
             if (x >= cx - slotW / 2f && x <= cx + slotW / 2f) return i
         }
@@ -163,7 +175,7 @@ class SimpleEqBarsView @JvmOverloads constructor(
 
         val centerY = getCenterY()
 
-        for (i in 0 until BAND_COUNT) {
+        for (i in gains.indices) {
             val scale = popScales[i]
             val cx = getBandCenter(i)
             val halfW = getBarWidth() / 2f * scale
@@ -194,10 +206,10 @@ class SimpleEqBarsView @JvmOverloads constructor(
             canvas.drawText(dbText, cx, barTop - 4f * density, labelPaint)
 
             // Frequency label below bar — moves down with the pop animation
-            val freqText = if (FREQUENCIES[i] >= 1000f) {
-                "${(FREQUENCIES[i] / 1000f).toInt()} kHz"
+            val freqText = if (frequencies[i] >= 1000f) {
+                "${(frequencies[i] / 1000f).toInt()} kHz"
             } else {
-                "${FREQUENCIES[i].toInt()} Hz"
+                "${frequencies[i].toInt()} Hz"
             }
             canvas.drawText(freqText, cx, barBottom + labelPaint.textSize + 2f * density, labelPaint)
         }
