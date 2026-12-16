@@ -31,7 +31,9 @@ class SimpleEqController(
         const val Q = 1.414 // Preserve the original simple-EQ filter bandwidth
     }
 
-    private var activeFrequencies = FREQUENCIES.copyOf()\n    private var activeBandCount = 10\n    private var barsView: SimpleEqBarsView? = null
+    private var activeFrequencies = FREQUENCIES.copyOf()
+    private var activeBandCount = 10
+    private var barsView: SimpleEqBarsView? = null
     /** The bars view — MainActivity's viewport fit resizes it. */
     val bars: View? get() = barsView
     private var miniGraph: EqGraphView? = null
@@ -88,7 +90,7 @@ class SimpleEqController(
 
     private fun getCurrentGains(): FloatArray {
         val eq = state.parametricEq
-        return FloatArray(FREQUENCIES.size) { i -> eq.getBand(i)?.gain ?: 0f }
+        return FloatArray(activeFrequencies.size) { i -> eq.getBand(i)?.gain ?: 0f }
     }
 
     fun configureParametricEq() {
@@ -104,7 +106,7 @@ class SimpleEqController(
         eq.clearBands()
         for (i in activeFrequencies.indices) {
             val gain = if (i < savedGains.size) savedGains[i] else 0f
-            eq.addBand(FREQUENCIES[i], gain, BiquadFilter.FilterType.BELL, Q)
+            eq.addBand(activeFrequencies[i], gain, BiquadFilter.FilterType.BELL, Q)
         }
         eq.isEnabled = true
 
@@ -185,11 +187,12 @@ class SimpleEqController(
             val gains = FloatArray(activeFrequencies.size) { i ->
                 eq.getBand(i)?.gain?.coerceIn(-12f, 12f) ?: 0f
             }
-            setBandFrequencies(activeFrequencies)\n            setAllGains(gains)
+            setBandFrequencies(activeFrequencies)
+            setAllGains(gains)
 
             onGainChanged = { bandIndex, gain ->
                 val roundedGain = Math.round(gain * 10f) / 10f // snap to 0.1 dB
-                eq.updateBand(bandIndex, FREQUENCIES[bandIndex], roundedGain, BiquadFilter.FilterType.BELL, Q)
+                eq.updateBand(bandIndex, activeFrequencies[bandIndex], roundedGain, BiquadFilter.FilterType.BELL, Q)
                 miniGraph?.invalidate() // live preview of curve changes
                 onEqChanged()
                 scheduleGainPersist()   // debounced SharedPrefs flush
@@ -886,7 +889,7 @@ class SimpleEqController(
 
     fun syncFromEq() {
         val eq = state.parametricEq
-        val gains = FloatArray(SimpleEqBarsView.BAND_COUNT) { i ->
+        val gains = FloatArray(activeFrequencies.size) { i ->
             eq.getBand(i)?.gain?.coerceIn(-12f, 12f) ?: 0f
         }
         barsView?.setAllGains(gains)
