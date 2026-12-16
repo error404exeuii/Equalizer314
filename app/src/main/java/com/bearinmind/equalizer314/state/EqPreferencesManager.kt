@@ -700,6 +700,42 @@ class EqPreferencesManager(context: Context) {
         val arr = JSONArray(str)
         return FloatArray(arr.length()) { arr.getDouble(it).toFloat() }
     }
+
+    /** Separate gain storage for each fixed-band layout. The legacy 10-band key is unchanged. */
+    fun saveSimpleEqGainsForBandCount(count: Int, gains: FloatArray) {
+        val key = when (count) {
+            10 -> "simpleEqGains"
+            12 -> "simpleEqGains_12"
+            31 -> "simpleEqGains_31"
+            else -> return
+        }
+        val arr = JSONArray()
+        for (gain in gains) arr.put(gain.toDouble())
+        // Commit synchronously, matching the legacy Simple-EQ persistence guarantee.
+        prefs.edit().putString(key, arr.toString()).commit()
+    }
+
+    fun getSimpleEqGainsForBandCount(count: Int): FloatArray? {
+        val key = when (count) {
+            10 -> "simpleEqGains"
+            12 -> "simpleEqGains_12"
+            31 -> "simpleEqGains_31"
+            else -> return null
+        }
+        val str = prefs.getString(key, null) ?: return null
+        val arr = JSONArray(str)
+        return FloatArray(arr.length()) { arr.getDouble(it).toFloat() }
+    }
+
+    fun saveSimpleEqBandCount(count: Int) {
+        if (count == 10 || count == 12 || count == 31) {
+            prefs.edit().putInt("simpleEqBandCount", count).apply()
+        }
+    }
+
+    fun getSimpleEqBandCount(): Int =
+        prefs.getInt("simpleEqBandCount", 10).let { if (it == 12 || it == 31) it else 10 }
+
     // Save/restore the advanced EQ state separately so switching to/from Simple doesn't destroy it
     fun saveAdvancedEqBackup(bandsJson: String) { prefs.edit().putString("advancedEqBackup", bandsJson).apply() }
     fun getAdvancedEqBackup(): String? = prefs.getString("advancedEqBackup", null)
