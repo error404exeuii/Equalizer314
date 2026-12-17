@@ -81,8 +81,11 @@ class SimpleEqBarsView @JvmOverloads constructor(
     // Drag-from-original-position: DOWN records touchDownY + touchDownGain (no
     // snap); MOVE applies the finger's delta. A tap leaves the bar unchanged,
     // only a swipe moves it.
+    private var touchDownX = 0f
     private var touchDownY = 0f
     private var touchDownGain = 0f
+    private var horizontalScrollGesture = false
+    private val touchSlop = android.view.ViewConfiguration.get(context).scaledTouchSlop
 
     // Pop-out animation: the active bar scales wider when being dragged
     private var popScales = FloatArray(BAND_COUNT) { 1f }
@@ -233,26 +236,39 @@ class SimpleEqBarsView @JvmOverloads constructor(
                         lastTapTime = 0
                         doubleTapReset = true // ignore ACTION_MOVE until finger lifts
                     } else {
-                        // Record starting Y + gain so ACTION_MOVE applies a delta
-                        // (no gain change on touch-down).
+                        // Record the starting point. Vertical drags edit gain;
+                        // horizontal drags must remain available to the parent scroller.
+                        touchDownX = event.x
                         touchDownY = event.y
                         touchDownGain = gains[band]
                         lastTapTime = now
                         lastTapBand = band
                     }
+                    horizontalScrollGesture = false
+                    // Hold vertical gestures for the EQ, then release the parent
+                    // when the user clearly swipes horizontally.
                     parent.requestDisallowInterceptTouchEvent(true)
                     return true
                 }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (activeBand >= 0 && !doubleTapReset) {
-                    // Finger up (smaller Y) increases gain, hence (touchDownY - event.y).
-                    val pxPerDb = getBarHeight() / (MAX_DB - MIN_DB)
-                    val deltaDb = (touchDownY - event.y) / pxPerDb
-                    val newGain = (touchDownGain + deltaDb).coerceIn(MIN_DB, MAX_DB)
-                    gains[activeBand] = newGain
-                    onGainChanged?.invoke(activeBand, newGain)
-                    invalidate()
+                    val dx = kotlin.math.abs(event.x - touchDownX)
+                    val dy = kotlin.math.abs(event.y - touchDownY)
+                    if (!horizontalScrollGesture && dx > touchSlop && dx > dy) {
+                        horizontalScrollGesture = true
+                        parent.requestDisallowInterceptTouchEvent(false)
+                        return true
+                    }
+                    if (!horizontalScrollGesture) {
+                        // Finger up (smaller Y) increases gain, hence (touchDownY - event.y).
+                        val pxPerDb = getBarHeight() / (MAX_DB - MIN_DB)
+                        val deltaDb = (touchDownY - event.y) / pxPerDb
+                        val newGain = (touchDownGain + deltaDb).coerceIn(MIN_DB, MAX_DB)
+                        gains[activeBand] = newGain
+                        onGainChanged?.invoke(activeBand, newGain)
+                        invalidate()
+                    }
                     return true
                 }
             }
@@ -262,6 +278,7 @@ class SimpleEqBarsView @JvmOverloads constructor(
                     onDragEnd?.invoke()
                 }
                 activeBand = -1
+                horizontalScrollGesture = false
                 parent.requestDisallowInterceptTouchEvent(false)
             }
         }
