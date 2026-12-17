@@ -176,6 +176,15 @@ class SimpleEqBarsView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
 
+        // Temporary 31-band diagnostic: confirms that this custom view is measured and onDraw is running.
+        if (gains.size > 12) {
+            val diagnosticPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (barPaint.color == 0xFF525252.toInt()) 0xFF202020.toInt() else 0xFFFFFFFF.toInt()
+                textSize = 11f * density
+            }
+            canvas.drawText("31-band renderer: ${gains.size} bars • ${width}×${height}px", 8f * density, 16f * density, diagnosticPaint)
+        }
+
         val centerY = getCenterY()
 
         for (i in gains.indices) {
