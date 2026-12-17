@@ -211,9 +211,12 @@ class SimpleEqController(
 
         // Custom bars view
         val bars = SimpleEqBarsView(activity).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                if (activeFrequencies.size > 12) (activeFrequencies.size * 36 * density).toInt() else LinearLayout.LayoutParams.MATCH_PARENT,
-                (256 * density).toInt()  // total height for bars + labels
+            // HorizontalScrollView is a FrameLayout: use its native child params.
+            // A fixed 256dp viewport keeps the custom View measurable in every band mode.
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                if (activeFrequencies.size > 12) (activeFrequencies.size * 36 * density).toInt() else android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                (256 * density).toInt(),
+                Gravity.TOP or Gravity.START
             )
             // Load gains from EQ
             val gains = FloatArray(activeFrequencies.size) { i ->
@@ -240,7 +243,7 @@ class SimpleEqController(
         val barsScroll = android.widget.HorizontalScrollView(activity).apply {
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+                (256 * density).toInt()
             )
             isHorizontalScrollBarEnabled = activeFrequencies.size > 12
             isFillViewport = activeFrequencies.size <= 12
